@@ -27,6 +27,14 @@ This MCP server dynamically loads PowerShell cmdlets from modules and scripts, a
 
 ## Installation
 
+### From PowerShell Gallery (Recommended)
+
+```powershell
+Install-Module -Name PoshMCP -Scope CurrentUser
+```
+
+### From Source
+
 1. Clone or download this repository to your local machine
 2. Ensure PowerShell 7+ is installed (`pwsh`)
 
@@ -46,7 +54,7 @@ Add the following to your VS Code MCP configuration file (typically `%APPDATA%\C
                 "-NoProfile",
                 "-NoLogo",
                 "-Command",
-                "Import-Module C:\\repos\\mcp-posh\\posh-mcp.psm1; Start-PoshMcp -ConfigPath C:\\repos\\my-tools\\mcp-config.json"
+                "Import-Module PoshMCP; Start-PoshMcp -ConfigPath C:\\path\\to\\your\\mcp-config.json"
             ]
         }
     }

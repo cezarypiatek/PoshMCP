@@ -1,0 +1,118 @@
+name: Publish to PowerShell Gallery
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+    types: [closed]
+    branches:
+      - main
+      - master
+
+jobs:
+  publish:
+    # Only run on push to main/master, or when a PR is merged (not just closed)
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.merged == true)
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Full history for version calculation
+
+      - name: Calculate version
+        id: version
+        shell: pwsh
+        run: |
+          # Get the current version from manifest
+          $manifest = Import-PowerShellDataFile -Path './PoshMCP.psd1'
+          $baseVersion = [Version]$manifest.ModuleVersion
+          
+          # Count commits to calculate build number
+          $commitCount = git rev-list --count HEAD
+          
+          # Create version: Major.Minor.CommitCount
+          $newVersion = "{0}.{1}.{2}" -f $baseVersion.Major, $baseVersion.Minor, $commitCount
+          
+          Write-Host "Calculated version: $newVersion"
+          echo "version=$newVersion" >> $env:GITHUB_OUTPUT
+
+      - name: Update module version
+        shell: pwsh
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          Write-Host "Updating module version to: $version"
+          
+          # Read the manifest content
+          $manifestPath = './PoshMCP.psd1'
+          $content = Get-Content -Path $manifestPath -Raw
+          
+          # Update the ModuleVersion
+          $content = $content -replace "ModuleVersion\s*=\s*'[^']*'", "ModuleVersion = '$version'"
+          
+          # Write back
+          Set-Content -Path $manifestPath -Value $content -NoNewline
+          
+          # Verify
+          $manifest = Import-PowerShellDataFile -Path $manifestPath
+          Write-Host "Verified version: $($manifest.ModuleVersion)"
+
+      - name: Test module import
+        shell: pwsh
+        run: |
+          # Test that the module can be imported
+          Import-Module ./PoshMCP.psd1 -Force -ErrorAction Stop
+          
+          # Verify exported functions
+          $exportedFunctions = Get-Command -Module PoshMCP
+          Write-Host "Exported functions: $($exportedFunctions.Name -join ', ')"
+          
+          if (-not ($exportedFunctions | Where-Object { $_.Name -eq 'Start-PoshMcp' })) {
+            throw "Expected function 'Start-PoshMcp' not found in module exports"
+          }
+          
+          Write-Host "Module import test passed!"
+
+      - name: Publish to PowerShell Gallery
+        shell: pwsh
+        env:
+          PSGALLERY_API_KEY: ${{ secrets.PSGALLERY_API_KEY }}
+        run: |
+          if (-not $env:PSGALLERY_API_KEY) {
+            throw "PSGALLERY_API_KEY secret is not set. Please add it to your repository secrets."
+          }
+          
+          # Publish the module
+          $publishParams = @{
+            Path        = '.'
+            NuGetApiKey = $env:PSGALLERY_API_KEY
+            ErrorAction = 'Stop'
+            Verbose     = $true
+          }
+          
+          try {
+            Publish-Module @publishParams
+            Write-Host "Successfully published PoshMCP to PowerShell Gallery!" -ForegroundColor Green
+          }
+          catch {
+            if ($_.Exception.Message -like '*cannot be published*already exists*') {
+              Write-Host "This version already exists in the gallery. Skipping publish." -ForegroundColor Yellow
+            }
+            else {
+              throw
+            }
+          }
+
+      - name: Create Git tag
+        if: success()
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag -a "v$VERSION" -m "Release v$VERSION"
+          git push origin "v$VERSION"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
