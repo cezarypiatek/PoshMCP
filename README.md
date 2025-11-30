@@ -54,7 +54,8 @@ Add the following to your VS Code MCP configuration file (typically `%APPDATA%\C
                 "-NoProfile",
                 "-NoLogo",
                 "-Command",
-                "Import-Module PoshMCP; Start-PoshMcp -ConfigPath C:\\path\\to\\your\\mcp-config.json"
+                "Import-Module PoshMCP;",
+                "Start-PoshMcp -ConfigPath C:\\path\\to\\your\\mcp-config.json"
             ]
         }
     }
